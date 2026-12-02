@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+
+{% block title %}Overview | AI Network Attack Forecasting{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+    <!-- Page Header -->
+    <div class="dashboard-header-block">
+        <div>
+            <h2>Security Operations & Lookahead Threat Overview</h2>
+            <p class="subtitle">Real-time status of decoupled retrospective flow detection and 1-minute lookahead forecasting engines.</p>
+        </div>
+        <div class="header-actions">
+            <button class="btn refresh-btn" id="refresh-dashboard-btn" title="Refresh Telemetry">
+                <span class="refresh-icon">🔄</span> Refresh Status
+            </button>
+        </div>
+    </div>
+
+    <!-- Engine Readiness Status Cards -->
+    <div class="section-title">Model Service Engines</div>
+    <div class="engine-grid">
+        <!-- Detection Engine Card -->
+        <div class="card engine-card" id="detection-engine-card">
+            <div class="engine-card-header">
+                <div class="engine-title-group">
+                    <span class="engine-icon">🛡️</span>
+                    <div>
+                        <div class="engine-name">Flow Detection Engine</div>
+                        <div class="engine-type">Random Forest (100 Trees)</div>
+                    </div>
+                </div>
+                <span class="status-badge" id="detection-status-badge">Checking...</span>
+            </div>
+            <div class="engine-card-body">
+                <div class="engine-stat">
+                    <span class="stat-name">Scope</span>
+                    <span class="stat-val" id="det-class-count">15 Flow Classes</span>
+                </div>
+                <div class="engine-stat">
+                    <span class="stat-name">Input Features</span>
+                    <span class="stat-val" id="det-feature-count">70 Features</span>
+                </div>
+                <div class="engine-stat">
+                    <span class="stat-name">Classification Mode</span>
+                    <span class="stat-val">Multi-Class Argmax</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Forecasting Engine Card -->
+        <div class="card engine-card" id="forecasting-engine-card">
+            <div class="engine-card-header">
+                <div class="engine-title-group">
+                    <span class="engine-icon">⏱️</span>
+                    <div>
+                        <div class="engine-name">Attack Forecasting Engine</div>
+                        <div class="engine-type">Balanced Random Forest</div>
+                    </div>
+                </div>
+                <span class="status-badge" id="forecasting-status-badge">Checking...</span>
+            </div>
+            <div class="engine-card-body">
+                <div class="engine-stat">
+                    <span class="stat-name">Forecast Horizon</span>
+                    <span class="stat-val">1-Minute Ahead ($W_{t+1}$)</span>
+                </div>
+                <div class="engine-stat">
+                    <span class="stat-name">Input Features</span>
+                    <span class="stat-val" id="fc-feature-count">29 Features (Base + Lags)</span>
+                </div>
+                <div class="engine-stat">
+                    <span class="stat-name">Decision Threshold</span>
+                    <span class="stat-val" id="fc-threshold">&theta; = 0.12</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Current Application Process Activity (In-Memory, Resets on Restart) -->
+    <div class="section-title">Current Application Process Activity (In-Memory — Resets on Restart)</div>
+    <div class="kpi-grid">
+        <div class="card kpi-card">
+            <div class="kpi-label">Detection Runs (This Process)</div>
+            <div class="kpi-val" id="proc-detection-runs">0</div>
+            <div class="kpi-hint" id="proc-detection-flows">0 flows analyzed since startup</div>
+        </div>
+        <div class="card kpi-card danger">
+            <div class="kpi-label">Attacks Detected (This Process)</div>
+            <div class="kpi-val" id="proc-attacks-detected">0</div>
+            <div class="kpi-hint">Successful in-process detection runs only</div>
+        </div>
+        <div class="card kpi-card">
+            <div class="kpi-label">Forecast Runs (This Process)</div>
+            <div class="kpi-val" id="proc-forecast-runs">0</div>
+            <div class="kpi-hint" id="proc-forecast-windows">0 windows evaluated since startup</div>
+        </div>
+        <div class="card kpi-card warning">
+            <div class="kpi-label">Attack Windows (This Process)</div>
+            <div class="kpi-val" id="proc-forecast-attacks">0</div>
+            <div class="kpi-hint" id="proc-started-at">In-memory only; resets on restart</div>
+        </div>
+    </div>
+
+    <!-- All-Time Historical Statistics (SQLite) -->
+    <div class="section-title">All-Time Historical Statistics (Persisted SQLite)</div>
+    <div class="kpi-grid">
+        <div class="card kpi-card">
+            <div class="kpi-label">Total Flows Analyzed (All-Time)</div>
+            <div class="kpi-val" id="kpi-total-flows">0</div>
+            <div class="kpi-hint">Lifetime completed detection flows</div>
+        </div>
+        <div class="card kpi-card danger">
+            <div class="kpi-label">Attacks Detected (All-Time)</div>
+            <div class="kpi-val" id="kpi-attacks-detected">0</div>
+            <div class="kpi-hint">Lifetime non-BENIGN persisted flows</div>
+        </div>
+        <div class="card kpi-card warning">
+            <div class="kpi-label">Forecasted Attack Windows (All-Time)</div>
+            <div class="kpi-val" id="kpi-forecasted-windows">0</div>
+            <div class="kpi-hint">Lifetime persisted windows (&theta; = 0.12)</div>
+        </div>
+        <div class="card kpi-card success">
+            <div class="kpi-label">Historical Threat Status</div>
+            <div class="kpi-val nominal" id="kpi-risk-level">NOMINAL</div>
+            <div class="kpi-hint" id="kpi-risk-hint">Unread alerts &amp; all-time persisted threats</div>
+        </div>
+    </div>
+
+    <!-- Latest Completed Persisted Sessions (SQLite) -->
+    <div class="section-title">Latest Completed Persisted Sessions (SQLite)</div>
+    <div class="engine-grid">
+        <div class="card engine-card" id="latest-detection-card">
+            <div class="engine-card-header">
+                <div class="engine-title-group">
+                    <span class="engine-icon">🕵️</span>
+                    <div>
+                        <div class="engine-name">Latest Completed Detection Session</div>
+                        <div class="engine-type" id="latest-det-filename">No completed detection sessions persisted</div>
+                    </div>
+                </div>
+                <span class="status-badge" id="latest-det-badge">No History</span>
+            </div>
+            <div class="engine-card-body">
+                <div class="engine-stat">
+                    <span class="stat-name">Completed Timestamp (UTC)</span>
+                    <span class="stat-val" id="latest-det-timestamp">--</span>
+                </div>
+                <div class="engine-stat">
+                    <span class="stat-name">Flows Analyzed</span>
+                    <span class="stat-val" id="latest-det-flows">--</span>
+                </div>
+                <div class="engine-stat">
+                    <span class="stat-name">Attacks Detected</span>
+                    <span class="stat-val" id="latest-det-attacks">--</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card engine-card" id="latest-forecasting-card">
+            <div class="engine-card-header">
+                <div class="engine-title-group">
+                    <span class="engine-icon">📈</span>
+                    <div>
+                        <div class="engine-name">Latest Completed Forecasting Session</div>
+                        <div class="engine-type" id="latest-fc-filename">No completed forecasting sessions persisted</div>
+                    </div>
+                </div>
+                <span class="status-badge" id="latest-fc-badge">No History</span>
+            </div>
+            <div class="engine-card-body">
+                <div class="engine-stat">
+                    <span class="stat-name">Completed Timestamp (UTC)</span>
+                    <span class="stat-val" id="latest-fc-timestamp">--</span>
+                </div>
+                <div class="engine-stat">
+                    <span class="stat-name">Evaluated / Attack Windows</span>
+                    <span class="stat-val" id="latest-fc-windows">--</span>
+                </div>
+                <div class="engine-stat">
+                    <span class="stat-name">Latest Window Result</span>
+                    <span class="stat-val" id="latest-fc-result">--</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Historical Analytics Visualizations -->
+    <div class="section-title">All-Time Historical Telemetry Charts (SQLite)</div>
+    <div class="charts-grid">
+        <!-- Attack Distribution Chart Card -->
+        <div class="card chart-card">
+            <div class="chart-header">
+                <h3>All-Time Detected Attack Distribution</h3>
+                <span class="chart-tag">Historical Persisted Flows</span>
+            </div>
+            <div class="chart-wrapper">
+                <canvas id="attackTypeChart"></canvas>
+                <div class="chart-empty-state" id="attack-chart-empty">
+                    <span class="empty-icon">📊</span>
+                    <p id="attack-chart-empty-msg">No persisted detection history logged yet.</p>
+                    <span class="empty-subtext" id="attack-chart-empty-sub">Submit flows to populate historical attack distribution.</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Temporal Threat Trend Chart Card -->
+        <div class="card chart-card">
+            <div class="chart-header">
+                <h3>Historical Forecasting Score Trend</h3>
+                <span class="chart-tag">Persisted Sessions &middot; W(t+1) (&theta; = 0.12)</span>
+            </div>
+            <div class="chart-wrapper">
+                <canvas id="trafficTrendChart"></canvas>
+                <div class="chart-empty-state" id="trend-chart-empty">
+                    <span class="empty-icon">📈</span>
+                    <p>No persisted forecasting sessions logged yet.</p>
+                    <span class="empty-subtext">Persisted CSV forecasting runs will appear here chronologically.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Historical Security Alert Feed -->
+    <div class="section-title">Persisted Alert History (SQLite)</div>
+    <div class="card activity-card">
+        <div class="card-header-flex">
+            <h3>Recent Security Activity</h3>
+            <span class="badge badge-secondary" id="activity-count-badge">0 Historical Alerts</span>
+        </div>
+        <div class="activity-content" id="activity-container">
+            <!-- Honest Empty State -->
+            <div class="empty-activity-box">
+                <div class="empty-icon">🛡️</div>
+                <h4>No Network Activity Logged Yet</h4>
+                <p>The system is initialized and standing by. Ingest network flow data using the detection engine or upload a continuous 60-second flow CSV to observe live telemetry.</p>
+                <div class="action-buttons-group">
+                    <a href="{{ url_for('main.detection_view') }}" class="btn secondary-btn">Inspect Traffic Flow</a>
+                    <a href="{{ url_for('main.predict_view') }}" class="btn primary-btn">Forecast Attack Potential</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

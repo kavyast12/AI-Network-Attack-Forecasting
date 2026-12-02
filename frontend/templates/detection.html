@@ -1,0 +1,368 @@
+{% extends "base.html" %}
+
+{% block title %}Attack Detection | AI Network Attack Forecasting{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <!-- Page Header -->
+    <div class="page-header">
+        <div>
+            <h2>Network Attack Detection Engine</h2>
+            <p class="subtitle">Multi-class statistical triage of network traffic flows using frozen Random Forest classifier.</p>
+        </div>
+        <div class="status-indicator-badge">
+            <span class="pulse-dot"></span>
+            <span id="det-page-status">Checking Engine...</span>
+        </div>
+    </div>
+
+    <!-- Engine Specifications -->
+    <div class="spec-grid">
+        <div class="card spec-card">
+            <div class="spec-label">Classification Model</div>
+            <div class="spec-value">Random Forest (100 Trees)</div>
+            <div class="spec-desc">Stratified flow-level triage trained on CICIDS2017</div>
+        </div>
+        <div class="card spec-card">
+            <div class="spec-label">Input Representation</div>
+            <div class="spec-value">70 Flow Statistics</div>
+            <div class="spec-desc">Standardized numerical feature vectors</div>
+        </div>
+        <div class="card spec-card">
+            <div class="spec-label">Supported Classes</div>
+            <div class="spec-value">15 Categories</div>
+            <div class="spec-desc">BENIGN + 14 known attack families</div>
+        </div>
+        <div class="card spec-card">
+            <div class="spec-label">API Endpoint</div>
+            <div class="spec-value"><code>POST /api/detect</code></div>
+            <div class="spec-desc">Sequential chunked inference (500 flows/batch)</div>
+        </div>
+    </div>
+
+    <!-- Mode Selector Navigation -->
+    <div class="mode-tabs">
+        <button class="mode-tab active" id="tab-batch-mode" data-target="batch-section">
+            <span class="tab-icon">📁</span> Batch CSV Flow Triage
+        </button>
+        <button class="mode-tab" id="tab-single-mode" data-target="single-section">
+            <span class="tab-icon">⚡</span> Single Flow Demonstration
+        </button>
+    </div>
+
+    <!-- =========================================================================
+         SECTION 1: BATCH CSV FLOW TRIAGE
+         ========================================================================= -->
+    <div class="detection-mode-panel active" id="batch-section">
+        <!-- CSV Dropzone & Selection Area -->
+        <div class="card upload-card mb-4">
+            <div class="card-header-flex">
+                <div>
+                    <h3>Upload Network Flow CSV File</h3>
+                    <p class="section-desc">Select or drop a CICIDS2017 MachineLearningCVE flow CSV file. Headers are normalized and validated against the 70 required model features.</p>
+                </div>
+            </div>
+
+            <div class="csv-dropzone" id="csv-dropzone">
+                <input type="file" id="csv-file-input" accept=".csv" class="file-input-hidden">
+                <div class="dropzone-content">
+                    <span class="dropzone-icon">📥</span>
+                    <div class="dropzone-title">Drag & Drop Network Flow CSV Here</div>
+                    <div class="dropzone-subtitle">or click to browse local filesystem (.csv format only)</div>
+                    <button type="button" class="btn secondary-btn mt-3" id="browse-file-btn">Browse Files</button>
+                </div>
+            </div>
+
+            <!-- Selected File Information Bar -->
+            <div class="file-info-bar hidden" id="file-info-bar">
+                <div class="file-info-left">
+                    <span class="file-icon">📄</span>
+                    <div>
+                        <div class="file-name" id="file-name-display">filename.csv</div>
+                        <div class="file-meta">
+                            <span>Size: <strong id="file-size-display">0 KB</strong></span>
+                            <span>Total Rows: <strong id="file-rows-display">0</strong></span>
+                            <span>Estimated Chunks: <strong id="file-chunks-display">0</strong></span>
+                        </div>
+                    </div>
+                </div>
+                <button type="button" class="btn danger-btn-sm" id="clear-file-btn">Remove</button>
+            </div>
+
+            <!-- CSV Pre-Flight Validation Summary Box -->
+            <div class="validation-box hidden" id="validation-box">
+                <div class="validation-header" id="validation-header">
+                    <span class="val-icon" id="validation-icon">⚠️</span>
+                    <span id="validation-title">Validating CSV Structure...</span>
+                </div>
+                <div class="validation-body" id="validation-body">
+                    <!-- Dynamic validation diagnostics rendered by detection.js -->
+                </div>
+                <div class="validation-actions" id="validation-actions">
+                    <button type="button" class="btn primary-btn" id="start-detection-btn" disabled>
+                        <span>▶</span> Start Flow Triage
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Progress & Processing Section -->
+        <div class="card progress-card hidden mb-4" id="processing-section">
+            <div class="card-header-flex">
+                <div>
+                    <h3>Batch Triage In Progress</h3>
+                    <p class="section-desc">Transmitting sequential 500-flow chunks to <code>POST /api/detect</code>. Preserving original row sequence.</p>
+                </div>
+                <span class="status-badge" id="batch-status-badge">Processing...</span>
+            </div>
+
+            <div class="progress-track">
+                <div class="progress-fill" id="detection-progress-fill"></div>
+            </div>
+            <div class="progress-meta">
+                <span id="progress-status-text">Preparing chunks...</span>
+                <span id="progress-percentage-text">0%</span>
+            </div>
+
+            <!-- Chunk Error Banner -->
+            <div class="chunk-error-banner hidden" id="chunk-error-banner">
+                <div class="error-banner-content">
+                    <span class="error-icon">❌</span>
+                    <div>
+                        <strong id="chunk-error-title">Chunk Transmission Failure</strong>
+                        <p id="chunk-error-message">An error occurred while triaging chunk.</p>
+                    </div>
+                </div>
+                <div class="error-banner-actions">
+                    <button type="button" class="btn danger-btn-sm" id="retry-chunk-btn">Retry Chunk</button>
+                    <button type="button" class="btn secondary-btn" id="cancel-job-btn">Cancel Triage</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Section -->
+        <div class="results-container hidden" id="results-section">
+            <div class="section-title">Batch Triage Telemetry & Classifications</div>
+
+            <!-- Results KPI Summary Grid -->
+            <div class="kpi-grid mb-4">
+                <div class="card kpi-card">
+                    <div class="kpi-label">Total Flows Evaluated</div>
+                    <div class="kpi-val" id="kpi-det-total">0</div>
+                    <div class="kpi-hint">Rows in uploaded CSV</div>
+                </div>
+                <div class="card kpi-card info">
+                    <div class="kpi-label">Successfully Processed</div>
+                    <div class="kpi-val" id="kpi-det-processed">0</div>
+                    <div class="kpi-hint">Classified by Random Forest</div>
+                </div>
+                <div class="card kpi-card success">
+                    <div class="kpi-label">BENIGN Flows</div>
+                    <div class="kpi-val" id="kpi-det-benign">0</div>
+                    <div class="kpi-hint">Normal network communications</div>
+                </div>
+                <div class="card kpi-card danger">
+                    <div class="kpi-label">Detected Attacks</div>
+                    <div class="kpi-val" id="kpi-det-attacks">0</div>
+                    <div class="kpi-hint">Non-BENIGN classifications</div>
+                </div>
+                <div class="card kpi-card warning">
+                    <div class="kpi-label">Attack Ratio</div>
+                    <div class="kpi-val" id="kpi-det-rate">0.0%</div>
+                    <div class="kpi-hint">Malicious flow proportion</div>
+                </div>
+                <!-- Optional Ground Truth Card -->
+                <div class="card kpi-card hidden" id="kpi-gt-card">
+                    <div class="kpi-label">Ground-Truth Accuracy</div>
+                    <div class="kpi-val" id="kpi-gt-accuracy">N/A</div>
+                    <div class="kpi-hint" id="kpi-gt-hint">Evaluated against CSV 'Label'</div>
+                </div>
+            </div>
+
+            <!-- Visualization Row -->
+            <div class="charts-grid mb-4">
+                <div class="card chart-card">
+                    <div class="chart-header">
+                        <h3>Detected Attack Family Distribution</h3>
+                        <span class="chart-tag">15 Trained Categories</span>
+                    </div>
+                    <div class="chart-wrapper">
+                        <canvas id="detAttackChart"></canvas>
+                        <div class="chart-empty-state" id="det-chart-empty">
+                            <span class="empty-icon">📊</span>
+                            <p>No attack classifications detected in this batch.</p>
+                            <span class="empty-subtext">All processed flows were classified as BENIGN.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Triage Insights Card -->
+                <div class="card content-card">
+                    <div class="card-header">
+                        <h3>Model Score Interpretation Notice</h3>
+                        <span class="badge badge-info">Random Forest Tree Votes</span>
+                    </div>
+                    <p class="text-secondary text-sm">
+                        Confidence scores represent <strong>empirical Random Forest decision-tree vote fractions</strong> across 100 constituent estimators. They are model agreement scores, <em>not calibrated Bayesian probabilities</em> of real-world intrusion.
+                    </p>
+                    <div class="breakdown-list mt-3" id="class-summary-breakdown">
+                        <!-- Dynamic list of detected attack classes -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Interactive Results Table Card -->
+            <div class="card table-card mb-4">
+                <div class="table-header-bar">
+                    <div>
+                        <h3>Flow Classification Records</h3>
+                        <p class="section-desc">Inspecting triaged flow records. Ground truth (if present) is isolated from model inference.</p>
+                    </div>
+                    <div class="table-actions-group">
+                        <button type="button" class="btn primary-btn" id="export-csv-btn">
+                            <span>📥</span> Export Enriched CSV
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Table Controls & Filters -->
+                <div class="table-controls-bar">
+                    <div class="filter-group">
+                        <input type="text" id="table-search-input" class="search-input" placeholder="Search class or index...">
+                        <select id="table-class-filter" class="filter-select">
+                            <option value="ALL">All Categories</option>
+                            <option value="ATTACK_ONLY">Attacks Only (Non-BENIGN)</option>
+                            <option value="BENIGN">BENIGN Only</option>
+                        </select>
+                        <select id="table-page-size" class="filter-select">
+                            <option value="25">25 per page</option>
+                            <option value="50">50 per page</option>
+                            <option value="100">100 per page</option>
+                            <option value="250">250 per page</option>
+                        </select>
+                    </div>
+                    <div class="table-pagination-info" id="table-record-count-text">
+                        Showing 0 of 0 records
+                    </div>
+                </div>
+
+                <!-- Table Container -->
+                <div class="table-responsive">
+                    <table class="data-table" id="results-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Predicted Label</th>
+                                <th id="th-ground-truth" class="hidden">Ground Truth (CSV)</th>
+                                <th>Status</th>
+                                <th>Model Score (Tree Votes)</th>
+                                <th>Top Alternative Classes</th>
+                            </tr>
+                        </thead>
+                        <tbody id="results-table-body">
+                            <!-- Populated dynamically via detection.js -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Pagination Footer -->
+                <div class="table-pagination-footer">
+                    <button type="button" class="btn secondary-btn-sm" id="btn-prev-page" disabled>&larr; Previous</button>
+                    <span class="pagination-page-indicator" id="pagination-page-indicator">Page 1 of 1</span>
+                    <button type="button" class="btn secondary-btn-sm" id="btn-next-page" disabled>Next &rarr;</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         SECTION 2: SINGLE FLOW DEMONSTRATION (ILLUSTRATIVE DEMO ONLY)
+         ========================================================================= -->
+    <div class="detection-mode-panel hidden" id="single-section">
+        <div class="card content-card mb-4">
+            <div class="card-header">
+                <h3>Single Flow Manual Triage Demonstration</h3>
+                <span class="badge badge-secondary">Demonstration Testbed</span>
+            </div>
+            <div class="alert-box-info mb-3">
+                <strong>Illustrative Demonstration Inputs:</strong> The presets below are illustrative sample feature vectors for testing the classifier interface. They are <em>not verified attack signatures</em>, and manually crafted feature values do not represent live production network traffic.
+            </div>
+
+            <div class="preset-selection-bar mb-3">
+                <label for="demo-preset-select">Load Illustrative Demonstration Preset:</label>
+                <select id="demo-preset-select" class="filter-select">
+                    <option value="">-- Choose Demonstration Vector --</option>
+                    <option value="benign_web">Illustrative Sample: Benign HTTP Web Flow</option>
+                    <option value="volumetric_ddos">Illustrative Sample: Volumetric High-Rate Flow</option>
+                    <option value="port_scan">Illustrative Sample: Fast Port Enumeration Flow</option>
+                    <option value="brute_force">Illustrative Sample: Repeated Authentication Flow</option>
+                </select>
+                <button type="button" class="btn secondary-btn-sm" id="load-preset-btn">Load Preset</button>
+            </div>
+
+            <!-- Single Flow Inspection Form -->
+            <form id="single-flow-form">
+                <div class="form-grid" id="single-flow-form-grid">
+                    <!-- Populated dynamically with prominent flow attributes -->
+                </div>
+                <div class="form-actions mt-3">
+                    <button type="submit" class="btn primary-btn" id="single-detect-btn">Inspect Flow Record</button>
+                    <button type="button" class="btn secondary-btn" id="single-reset-btn">Reset Values</button>
+                </div>
+            </form>
+
+            <!-- Single Result Card -->
+            <div class="single-result-box hidden mt-4" id="single-result-box">
+                <div class="single-result-header">
+                    <h4>Flow Triage Classification</h4>
+                    <span class="status-badge" id="single-status-badge">Classified</span>
+                </div>
+                <div class="single-result-metrics">
+                    <div class="result-metric">
+                        <span class="metric-label">Predicted Class</span>
+                        <span class="metric-value" id="single-predicted-class">BENIGN</span>
+                    </div>
+                    <div class="result-metric">
+                        <span class="metric-label">Classification Status</span>
+                        <span class="metric-value" id="single-is-attack">NORMAL</span>
+                    </div>
+                    <div class="result-metric">
+                        <span class="metric-label">Model Confidence (Tree Votes)</span>
+                        <span class="metric-value" id="single-confidence">0.00%</span>
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <div class="section-title">Class Vote Fractions Distribution</div>
+                    <div class="single-proba-grid" id="single-proba-grid">
+                        <!-- Populated dynamically -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Partial Export Confirmation Modal -->
+<div class="modal-backdrop hidden" id="partial-export-modal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>⚠️ Confirm Partial CSV Export</h3>
+        </div>
+        <div class="modal-body">
+            <p>Batch processing has not finished for all records. Exporting now will produce an incomplete dataset containing only currently triaged flows.</p>
+            <p class="mt-2 text-secondary text-sm">
+                Processed Records: <strong id="modal-processed-count">0</strong> / <strong id="modal-total-count">0</strong>
+            </p>
+            <p class="mt-2 text-warning text-sm">The exported file will be designated as a PARTIAL triage export.</p>
+        </div>
+        <div class="modal-actions">
+            <button type="button" class="btn secondary-btn" id="modal-cancel-export-btn">Cancel</button>
+            <button type="button" class="btn warning-btn" id="modal-confirm-export-btn">Export Partial Results</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/detection.js') }}"></script>
+{% endblock %}

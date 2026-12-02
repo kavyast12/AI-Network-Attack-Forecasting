@@ -1,0 +1,45 @@
+# Python virtual environment
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.ipynb_checkpoints
+
+# Machine Learning & Data files
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+models/saved_models/*
+!models/saved_models/.gitkeep
+*.pkl
+*.joblib
+*.h5
+
+# Database
+*.sqlite3
+*.db
+src/database/*.db
+
+# Logs & Environment
+*.log
+.env
+.env.*
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# SQLite temporary files
+*.db-wal
+*.db-shm
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Local scratch and investigation files
+scratch/
+
+# Local dataset-derived test samples (review before publishing)
+data/test_samples/*.csv
