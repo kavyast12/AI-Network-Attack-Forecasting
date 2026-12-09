@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}AI Network Attack Forecasting{% endblock %}</title>
+    <!-- Modern Cyber Defense Theme Styling -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <!-- Chart.js for analytics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="dashboard-body">
+    <!-- Mobile Navigation Backdrop -->
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+    <div class="app-layout">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="brand">
+                    <span class="brand-icon">🛡️</span>
+                    <div class="brand-text">
+                        <span class="brand-title">CyberDefense AI</span>
+                        <span class="brand-subtitle">Attack Forecasting Engine</span>
+                    </div>
+                </div>
+            </div>
+
+            <nav class="sidebar-nav">
+                <div class="nav-section-title">Navigation</div>
+                <a href="{{ url_for('main.dashboard') }}" class="nav-item {% if request.path == '/' %}active{% endif %}">
+                    <span class="nav-icon">📊</span>
+                    <span class="nav-label">Overview</span>
+                </a>
+                <a href="{{ url_for('main.detection_view') }}" class="nav-item {% if request.path == '/detection' %}active{% endif %}">
+                    <span class="nav-icon">🔍</span>
+                    <span class="nav-label">Attack Detection</span>
+                </a>
+                <a href="{{ url_for('main.predict_view') }}" class="nav-item {% if request.path == '/predict' %}active{% endif %}">
+                    <span class="nav-icon">⏱️</span>
+                    <span class="nav-label">Attack Forecasting</span>
+                </a>
+                <a href="{{ url_for('main.history_view') }}" class="nav-item {% if request.path == '/history' %}active{% endif %}">
+                    <span class="nav-icon">📋</span>
+                    <span class="nav-label">Prediction History</span>
+                </a>
+                <a href="{{ url_for('main.alerts_view') }}" class="nav-item {% if request.path == '/alerts' %}active{% endif %}" id="nav-item-alerts">
+                    <span class="nav-icon">🔔</span>
+                    <span class="nav-label">Alerts & Threats</span>
+                    <span class="nav-badge alert-badge-pill" id="alerts-nav-badge" style="display: none;">0</span>
+                </a>
+                <a href="{{ url_for('main.about_view') }}" class="nav-item {% if request.path == '/about' %}active{% endif %}">
+                    <span class="nav-icon">ℹ️</span>
+                    <span class="nav-label">About Project</span>
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="system-status-box">
+                    <div class="status-indicator">
+                        <span class="status-dot" id="system-dot"></span>
+                        <span class="status-label" id="system-label">Connecting...</span>
+                    </div>
+                    <div class="status-detail" id="system-detail">Querying /api/health</div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Wrapper -->
+        <div class="main-wrapper">
+            <!-- Top App Bar -->
+            <header class="top-bar">
+                <div class="top-bar-left">
+                    <button class="hamburger-btn" id="hamburger-btn" aria-label="Toggle navigation">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </button>
+                    <div class="page-title-badge">
+                        <span class="project-tag">AI-Based Attack Forecasting</span>
+                    </div>
+                </div>
+                <div class="top-bar-right">
+                    <a href="{{ url_for('main.alerts_view') }}" class="top-bar-alert-link" id="top-bar-alert-link" title="Active Alerts & Notifications" aria-label="System Alerts">
+                        <span class="bell-icon">🔔</span>
+                        <span class="alert-count-pill" id="top-bar-alert-badge" style="display: none;">0</span>
+                    </a>
+                    <div class="health-pill" id="health-pill">
+                        <span class="pill-dot"></span>
+                        <span class="pill-text" id="health-pill-text">Checking Engines...</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Main Content Container -->
+            <main class="page-content">
+                {% block content %}
+                <!-- Child templates inject content here -->
+                {% endblock %}
+            </main>
+
+            <!-- App Footer -->
+            <footer class="app-footer">
+                <div class="footer-container">
+                    <p class="footer-branding"><strong>AI-Based Network Attack Forecasting System</strong> &mdash; Intelligent Network Threat Detection &amp; Temporal Forecasting</p>
+                    <p class="footer-subtext">&copy; 2026 AI-Based Network Attack Forecasting System. All Rights Reserved.</p>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Core JavaScript -->
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

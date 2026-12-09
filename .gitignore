@@ -1,0 +1,44 @@
+# Python virtual environment
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.ipynb_checkpoints
+
+# Machine Learning & Data files
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+models/saved_models/*
+!models/saved_models/.gitkeep
+*.pkl
+*.joblib
+*.h5
+
+# Database
+*.sqlite3
+*.db
+src/database/*.db
+
+# Logs & Environment
+*.log
+.env
+.env.*
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Temporary development and audit files
+scratch/
+.pytest_cache/
+docs.zip
+qc
+query
+
+# Local test data and databases
+data/test_samples/
+data/*.db

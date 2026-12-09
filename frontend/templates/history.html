@@ -1,0 +1,473 @@
+{% extends "base.html" %}
+
+{% block title %}Prediction History | AI Network Attack Forecasting{% endblock %}
+
+{% block content %}
+<div class="page-container history-container">
+    <!-- Page Header -->
+    <div class="page-header">
+        <div>
+            <h2>Historical Attack & Anomaly Audit Log</h2>
+            <p class="subtitle">Audited Network Inspection & Threat Forecasting History: persistent relational audit trail of discrete flow classification runs and 60-second temporal lookahead forecasting assessments.</p>
+        </div>
+        <div class="header-actions">
+            <button class="refresh-btn" id="btn-refresh-history" aria-label="Refresh history audit metrics">
+                <span class="refresh-icon">↻</span> Refresh Audit
+            </button>
+        </div>
+    </div>
+
+    <!-- Global History Summary KPIs -->
+    <div class="history-kpi-grid">
+        <div class="card kpi-card">
+            <div class="kpi-icon-box">🔍</div>
+            <div class="kpi-data">
+                <span class="kpi-label">Detection Sessions</span>
+                <span class="kpi-value text-cyber" id="summary-det-sessions">--</span>
+                <span class="kpi-subtext">Discrete flow files evaluated</span>
+            </div>
+        </div>
+        <div class="card kpi-card">
+            <div class="kpi-icon-box">⏱️</div>
+            <div class="kpi-data">
+                <span class="kpi-label">Forecasting Sessions</span>
+                <span class="kpi-value text-cyber" id="summary-fc-sessions">--</span>
+                <span class="kpi-subtext">Netflow temporal lookaheads</span>
+            </div>
+        </div>
+        <div class="card kpi-card">
+            <div class="kpi-icon-box">📊</div>
+            <div class="kpi-data">
+                <span class="kpi-label">Total Inspected Flows</span>
+                <span class="kpi-value" id="summary-total-flows">--</span>
+                <span class="kpi-subtext">Lifetime analyzed flows</span>
+            </div>
+        </div>
+        <div class="card kpi-card">
+            <div class="kpi-icon-box">⚠️</div>
+            <div class="kpi-data">
+                <span class="kpi-label">Forecasted Threat Windows</span>
+                <span class="kpi-value text-danger" id="summary-total-attack-windows">--</span>
+                <span class="kpi-subtext">Lookahead alerts (&ge; 0.12)</span>
+            </div>
+        </div>
+        <div class="card kpi-card">
+            <div class="kpi-icon-box">🛡️</div>
+            <div class="kpi-data">
+                <span class="kpi-label">Total Identified Threats</span>
+                <span class="kpi-value text-warning" id="summary-total-threats">--</span>
+                <span class="kpi-subtext">Flow threats + alert windows</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Subsystem Category Navigation Tabs -->
+    <div class="mode-tabs">
+        <button class="mode-tab active" id="tab-history-detection" data-panel="panel-history-detection">
+            <span class="tab-icon">🔍</span> Flow Attack Detection History
+            <span class="history-tab-badge" id="badge-det-count">0</span>
+        </button>
+        <button class="mode-tab" id="tab-history-forecasting" data-panel="panel-history-forecasting">
+            <span class="tab-icon">⏱️</span> Temporal Attack Forecasting History
+            <span class="history-tab-badge" id="badge-fc-count">0</span>
+        </button>
+    </div>
+
+    <!-- =========================================================================
+         CATEGORY A: FLOW ATTACK DETECTION HISTORY
+         ========================================================================= -->
+    <div class="history-panel active" id="panel-history-detection">
+        <!-- Controls Bar -->
+        <div class="card mb-3 p-3">
+            <div class="table-controls-bar">
+                <div class="filter-group">
+                    <input type="text" class="search-input" id="detection-search" placeholder="Search by filename or session ID..." autocomplete="off">
+                    <select class="filter-select" id="detection-status-filter" aria-label="Filter detection sessions by status">
+                        <option value="ALL">All Statuses</option>
+                        <option value="THREATS_ONLY">Flagged Threats Only</option>
+                        <option value="CLEAN_ONLY">Clean Captures Only</option>
+                        <option value="COMPLETED">Completed</option>
+                        <option value="PARTIAL">Partial</option>
+                        <option value="FAILED">Failed</option>
+                    </select>
+                    <select class="filter-select" id="detection-limit-select" aria-label="Rows per page">
+                        <option value="10">10 per page</option>
+                        <option value="20" selected>20 per page</option>
+                        <option value="50">50 per page</option>
+                        <option value="100">100 per page</option>
+                    </select>
+                    <button class="secondary-btn-sm" id="btn-detection-reset">Reset</button>
+                </div>
+                <div class="table-pagination-info" id="detection-count-info">
+                    Loading sessions...
+                </div>
+            </div>
+        </div>
+
+        <!-- Loading State -->
+        <div class="card loading-state-box" id="detection-loading" style="display: none;">
+            <div class="spinner"></div>
+            <div>Querying detection audit records from SQLite...</div>
+        </div>
+
+        <!-- Error Banner -->
+        <div class="chunk-error-banner" id="detection-error" style="display: none;">
+            <div class="error-banner-content">
+                <span>⚠️</span>
+                <span id="detection-error-text">Failed to retrieve detection history from database.</span>
+            </div>
+            <div class="error-banner-actions">
+                <button class="danger-btn-sm" id="btn-detection-retry">Retry</button>
+            </div>
+        </div>
+
+        <!-- Empty State -->
+        <div class="card empty-state-box" id="detection-empty" style="display: none;">
+            <div class="empty-state-icon">📋</div>
+            <div class="empty-state-title">No Detection Records Found</div>
+            <div class="empty-state-desc">No flow attack classification audit logs match your search or filter criteria. Process a netflow CSV capture on the Attack Detection page to log records.</div>
+            <a href="{{ url_for('main.detection_view') }}" class="primary-btn">Go to Attack Detection</a>
+        </div>
+
+        <!-- Data Table Card -->
+        <div class="card table-card" id="detection-table-card">
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Date / Time (UTC)</th>
+                            <th>Session ID / File</th>
+                            <th class="text-right">Flows</th>
+                            <th class="text-right">Benign</th>
+                            <th class="text-right">Threats</th>
+                            <th class="text-right">Attack Rate</th>
+                            <th>Primary Threat</th>
+                            <th>Status</th>
+                            <th class="text-center">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="detection-table-body">
+                        <!-- Rendered dynamically by history.js -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination Footer -->
+            <div class="table-pagination-footer" id="detection-pagination" style="display: none;">
+                <button class="secondary-btn-sm" id="detection-prev-btn">&larr; Previous</button>
+                <div class="pagination-page-indicator" id="detection-page-indicator">Page 1 of 1</div>
+                <button class="secondary-btn-sm" id="detection-next-btn">Next &rarr;</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         CATEGORY B: TEMPORAL ATTACK FORECASTING HISTORY
+         ========================================================================= -->
+    <div class="history-panel" id="panel-history-forecasting">
+        <!-- Controls Bar -->
+        <div class="card mb-3 p-3">
+            <div class="table-controls-bar">
+                <div class="filter-group">
+                    <input type="text" class="search-input" id="forecasting-search" placeholder="Search by filename or session ID..." autocomplete="off">
+                    <select class="filter-select" id="forecasting-status-filter" aria-label="Filter forecasting sessions by status">
+                        <option value="ALL">All Statuses</option>
+                        <option value="THREATS_ONLY">Alert Windows Only</option>
+                        <option value="CLEAN_ONLY">Normal Traffic Only</option>
+                        <option value="COMPLETED">Completed</option>
+                        <option value="PARTIAL">Partial</option>
+                        <option value="FAILED">Failed</option>
+                    </select>
+                    <select class="filter-select" id="forecasting-limit-select" aria-label="Rows per page">
+                        <option value="10">10 per page</option>
+                        <option value="20" selected>20 per page</option>
+                        <option value="50">50 per page</option>
+                        <option value="100">100 per page</option>
+                    </select>
+                    <button class="secondary-btn-sm" id="btn-forecasting-reset">Reset</button>
+                </div>
+                <div class="table-pagination-info" id="forecasting-count-info">
+                    Loading sessions...
+                </div>
+            </div>
+        </div>
+
+        <!-- Loading State -->
+        <div class="card loading-state-box" id="forecasting-loading" style="display: none;">
+            <div class="spinner"></div>
+            <div>Querying forecasting audit records from SQLite...</div>
+        </div>
+
+        <!-- Error Banner -->
+        <div class="chunk-error-banner" id="forecasting-error" style="display: none;">
+            <div class="error-banner-content">
+                <span>⚠️</span>
+                <span id="forecasting-error-text">Failed to retrieve forecasting history from database.</span>
+            </div>
+            <div class="error-banner-actions">
+                <button class="danger-btn-sm" id="btn-forecasting-retry">Retry</button>
+            </div>
+        </div>
+
+        <!-- Empty State -->
+        <div class="card empty-state-box" id="forecasting-empty" style="display: none;">
+            <div class="empty-state-icon">⏱️</div>
+            <div class="empty-state-title">No Forecasting Records Found</div>
+            <div class="empty-state-desc">No 1-minute temporal attack forecasting audit logs match your search or filter criteria. Upload netflow traffic on the Attack Forecasting page to log records.</div>
+            <a href="{{ url_for('main.predict_view') }}" class="primary-btn">Go to Attack Forecasting</a>
+        </div>
+
+        <!-- Data Table Card -->
+        <div class="card table-card" id="forecasting-table-card">
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Date / Time (UTC)</th>
+                            <th>Session ID / Netflow File</th>
+                            <th class="text-right">Flows Ingested</th>
+                            <th class="text-right">60s Windows</th>
+                            <th class="text-right">Lookahead Samples</th>
+                            <th class="text-right">Alert Windows</th>
+                            <th class="text-right">Alert Rate</th>
+                            <th class="text-right">Decision Score</th>
+                            <th>Decision Status</th>
+                            <th class="text-center">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="forecasting-table-body">
+                        <!-- Rendered dynamically by history.js -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination Footer -->
+            <div class="table-pagination-footer" id="forecasting-pagination" style="display: none;">
+                <button class="secondary-btn-sm" id="forecasting-prev-btn">&larr; Previous</button>
+                <div class="pagination-page-indicator" id="forecasting-page-indicator">Page 1 of 1</div>
+                <button class="secondary-btn-sm" id="forecasting-next-btn">Next &rarr;</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- =========================================================================
+     MODAL 1: DETECTION DETAIL INSPECTION MODAL
+     ========================================================================= -->
+<div class="modal-backdrop" id="detection-detail-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="det-modal-title">
+    <div class="modal-card modal-card-lg">
+        <div class="modal-header-flex">
+            <div>
+                <h3 id="det-modal-title" style="margin-bottom: 0.25rem;">🔍 Detection Session Inspection</h3>
+                <div class="text-muted font-mono" id="det-modal-session-id" style="font-size: 0.8rem;">Session ID</div>
+            </div>
+            <button class="modal-close-x" id="btn-close-det-modal" aria-label="Close modal">&times;</button>
+        </div>
+
+        <div class="modal-body-scroll">
+            <!-- Capping Disclosure Banner -->
+            <div class="disclosure-banner" id="det-capping-banner" style="display: none;">
+                <span class="disclosure-icon">ℹ️</span>
+                <div>
+                    <strong>Detailed Threat Records Capped:</strong> Only the first 1,000 flagged threat records are stored in detail for SQLite storage efficiency. Summary metrics and class distribution below reflect <strong>100% of all evaluated flows</strong>.
+                </div>
+            </div>
+
+            <!-- Modal KPI Strip -->
+            <div class="modal-kpi-strip">
+                <div class="modal-kpi-item">
+                    <div class="modal-kpi-label">Analyzed Flows</div>
+                    <div class="modal-kpi-value" id="det-modal-total-flows">0</div>
+                </div>
+                <div class="modal-kpi-item">
+                    <div class="modal-kpi-label">Benign Flows</div>
+                    <div class="modal-kpi-value text-success" id="det-modal-benign">0</div>
+                </div>
+                <div class="modal-kpi-item">
+                    <div class="modal-kpi-label">Malicious Flows</div>
+                    <div class="modal-kpi-value text-danger" id="det-modal-malicious">0</div>
+                </div>
+                <div class="modal-kpi-item">
+                    <div class="modal-kpi-label">Attack Rate</div>
+                    <div class="modal-kpi-value text-warning" id="det-modal-rate">0.00%</div>
+                </div>
+                <div class="modal-kpi-item">
+                    <div class="modal-kpi-label">Primary Threat</div>
+                    <div class="modal-kpi-value" id="det-modal-top-attack">NONE</div>
+                </div>
+            </div>
+
+            <!-- Class Distribution Chart -->
+            <div class="card p-3 mb-3">
+                <div class="table-header-bar" style="margin-bottom: 0.75rem;">
+                    <h4 style="font-size: 0.95rem; margin: 0;">Multi-Class Distribution (100% Analyzed Flows)</h4>
+                    <span class="badge badge-info" id="det-modal-model-id">Random Forest (70 Features)</span>
+                </div>
+                <div class="chart-container-modal">
+                    <canvas id="chart-detection-dist"></canvas>
+                </div>
+            </div>
+
+            <!-- Flagged Threats Table -->
+            <div class="card table-card">
+                <div class="table-header-bar p-3" style="margin-bottom: 0;">
+                    <h4 style="font-size: 0.95rem; margin: 0;">Stored Flagged Threat Records</h4>
+                    <span class="text-muted font-mono" id="det-threats-count-badge" style="font-size: 0.8rem;">0 records</span>
+                </div>
+                <div class="table-responsive" style="max-height: 240px; overflow-y: auto;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Flow Index</th>
+                                <th>Predicted Label</th>
+                                <th class="text-right">Confidence (Tree Votes)</th>
+                                <th>Top Alternative Classes</th>
+                            </tr>
+                        </thead>
+                        <tbody id="det-threats-table-body">
+                            <!-- Populated dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal-actions" style="margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end;">
+            <button class="secondary-btn" id="btn-close-det-modal-footer">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- =========================================================================
+     MODAL 2: FORECASTING DETAIL INSPECTION MODAL
+     ========================================================================= -->
+<div class="modal-backdrop" id="forecasting-detail-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="fc-modal-title">
+    <div class="modal-card modal-card-lg">
+        <div class="modal-header-flex">
+            <div>
+                <h3 id="fc-modal-title" style="margin-bottom: 0.25rem;">⏱️ Forecasting Timeline Inspection</h3>
+                <div class="text-muted font-mono" id="fc-modal-session-id" style="font-size: 0.8rem;">Session ID</div>
+            </div>
+            <button class="modal-close-x" id="btn-close-fc-modal" aria-label="Close modal">&times;</button>
+        </div>
+
+        <div class="modal-body-scroll">
+            <!-- Score Candor Disclosure -->
+            <div class="disclosure-banner">
+                <span class="disclosure-icon">ℹ️</span>
+                <div>
+                    <strong>Scientific Score Candor:</strong> Model decision scores represent uncalibrated Random Forest ensemble tree-vote fractions evaluated against the frozen operating threshold (&theta; = 0.12). They do not represent calibrated Bayesian probabilities.
+                </div>
+            </div>
+
+            <!-- Horizon Window Boundary Card -->
+            <div class="horizon-banner">
+                <div class="horizon-item">
+                    <span class="horizon-label">Latest Input Window W(t)</span>
+                    <span class="horizon-value" id="fc-modal-input-window">-- &rarr; --</span>
+                </div>
+                <div class="horizon-item">
+                    <span class="horizon-label">Target Lookahead Horizon W(t+1)</span>
+                    <span class="horizon-value text-cyber" id="fc-modal-target-window">-- &rarr; -- (+60s to +120s)</span>
+                </div>
+                <div class="horizon-item">
+                    <span class="horizon-label">Threshold Boundary</span>
+                    <span class="horizon-value">&theta; = 0.12 (12.00%)</span>
+                </div>
+            </div>
+
+            <!-- Modal KPI Strip -->
+            <div class="modal-kpi-strip">
+                <div class="modal-kpi-item">
+                    <div class="modal-kpi-label">Ingested Flows</div>
+                    <div class="modal-kpi-value" id="fc-modal-flows">0</div>
+                </div>
+                <div class="modal-kpi-item">
+                    <div class="modal-kpi-label">60s Windows</div>
+                    <div class="modal-kpi-value" id="fc-modal-windows">0</div>
+                </div>
+                <div class="modal-kpi-item">
+                    <div class="modal-kpi-label">Valid Samples</div>
+                    <div class="modal-kpi-value" id="fc-modal-samples">0</div>
+                </div>
+                <div class="modal-kpi-item">
+                    <div class="modal-kpi-label">Alert Windows</div>
+                    <div class="modal-kpi-value text-danger" id="fc-modal-alert-windows">0</div>
+                </div>
+                <div class="modal-kpi-item">
+                    <div class="modal-kpi-label">Latest Score</div>
+                    <div class="modal-kpi-value text-cyber" id="fc-modal-latest-score">0.00%</div>
+                </div>
+            </div>
+
+            <!-- Chronological Timeline Chart -->
+            <div class="card p-3 mb-3">
+                <div class="table-header-bar" style="margin-bottom: 0.75rem;">
+                    <h4 style="font-size: 0.95rem; margin: 0;">Chronological Forecast Timeline (60s Windows)</h4>
+                    <span class="badge badge-info" id="fc-modal-model-id">Balanced RF (29 Features)</span>
+                </div>
+                <div class="chart-container-modal">
+                    <canvas id="chart-forecasting-timeline"></canvas>
+                </div>
+            </div>
+
+            <!-- Window Records Table -->
+            <div class="card table-card">
+                <div class="table-header-bar p-3" style="margin-bottom: 0;">
+                    <h4 style="font-size: 0.95rem; margin: 0;">Audited 60-Second Window Timeline Records</h4>
+                    <span class="text-muted font-mono" id="fc-windows-count-badge" style="font-size: 0.8rem;">0 windows</span>
+                </div>
+                <div class="table-responsive" style="max-height: 240px; overflow-y: auto;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Window #</th>
+                                <th>Input Window (t)</th>
+                                <th>Target Lookahead Horizon W(t+1)</th>
+                                <th class="text-right">Decision Score (Votes)</th>
+                                <th class="text-right">Threshold (&theta;)</th>
+                                <th>Forecast Outcome</th>
+                            </tr>
+                        </thead>
+                        <tbody id="fc-windows-table-body">
+                            <!-- Populated dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal-actions" style="margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end;">
+            <button class="secondary-btn" id="btn-close-fc-modal-footer">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- =========================================================================
+     MODAL 3: CASCADING DELETE CONFIRMATION MODAL
+     ========================================================================= -->
+<div class="modal-backdrop" id="delete-confirm-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 id="delete-modal-title">⚠️ Confirm Audit Session Deletion</h3>
+        </div>
+        <p class="validation-body" id="delete-confirm-message">
+            Are you sure you want to permanently delete this audit session?
+        </p>
+        <div class="disclosure-banner" style="margin-bottom: 1rem;">
+            <span class="disclosure-icon">🗑️</span>
+            <div>
+                <strong>Cascading Deletion:</strong> All associated forensic records (up to 1,000 flagged threats or 60-second temporal window records) will be permanently purged from SQLite. This action cannot be undone.
+            </div>
+        </div>
+        <div class="modal-actions">
+            <button class="secondary-btn" id="btn-cancel-delete">Cancel</button>
+            <button class="danger-btn-sm" id="btn-confirm-delete" style="padding: 0.6rem 1.25rem;">Delete Session</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/history.js') }}"></script>
+{% endblock %}

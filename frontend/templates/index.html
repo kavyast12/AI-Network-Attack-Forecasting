@@ -1,0 +1,331 @@
+{% extends "base.html" %}
+
+{% block title %}Overview | AI Network Attack Forecasting{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+    <!-- Page Header -->
+    <div class="dashboard-header-block">
+        <div>
+            <h2>Security Operations & Lookahead Threat Overview</h2>
+            <p class="subtitle">Real-time status of decoupled retrospective flow detection and 1-minute lookahead forecasting engines.</p>
+        </div>
+        <div class="header-actions">
+            <button class="btn refresh-btn" id="refresh-dashboard-btn" title="Refresh Telemetry">
+                <span class="refresh-icon">🔄</span> Refresh Status
+            </button>
+        </div>
+    </div>
+
+    <!-- Live Network Monitoring Control & Telemetry -->
+    <div class="section-title">Live Wi-Fi Capture &amp; Streaming Telemetry</div>
+    <section class="live-monitoring-section" id="live-monitoring-section" aria-label="Live Network Monitoring">
+        <!-- Control Bar Card -->
+        <div class="card live-control-card">
+            <div class="live-control-header">
+                <div class="live-control-title-wrap">
+                    <div class="live-state-badge idle" id="live-state-badge">
+                        <span class="live-state-dot" id="live-state-dot"></span>
+                        <span id="live-state-text">IDLE</span>
+                    </div>
+                    <div>
+                        <h3 class="live-section-heading">Real-Time Npcap Interface Monitor</h3>
+                        <p class="live-adapter-meta" id="live-adapter-info">Adapter: Auto-select active Wi-Fi interface on start</p>
+                    </div>
+                </div>
+                <div class="live-control-actions">
+                    <button type="button" class="btn primary-btn live-start-btn" id="live-start-btn">
+                        Start Monitoring
+                    </button>
+                    <button type="button" class="btn danger-btn live-stop-btn" id="live-stop-btn" disabled>
+                        Stop Monitoring
+                    </button>
+                </div>
+            </div>
+
+            <!-- Alerts / Errors / Data-Loss Warning Banner -->
+            <div class="live-alert-banner hidden" id="live-error-banner" role="alert"></div>
+
+            <!-- Live Network Telemetry Counters -->
+            <div class="live-telemetry-grid">
+                <div class="live-stat-tile">
+                    <span class="live-stat-label">Packets Captured</span>
+                    <span class="live-stat-value" id="live-packets-captured">0</span>
+                </div>
+                <div class="live-stat-tile">
+                    <span class="live-stat-label">Packets Processed</span>
+                    <span class="live-stat-value" id="live-packets-processed">0</span>
+                </div>
+                <div class="live-stat-tile">
+                    <span class="live-stat-label">Dropped Packets</span>
+                    <span class="live-stat-value" id="live-packets-dropped">0</span>
+                </div>
+                <div class="live-stat-tile">
+                    <span class="live-stat-label">Completed Flows</span>
+                    <span class="live-stat-value" id="live-flows-completed">0</span>
+                </div>
+                <div class="live-stat-tile">
+                    <span class="live-stat-label">Flows Scored</span>
+                    <span class="live-stat-value" id="live-flows-scored">0</span>
+                </div>
+                <div class="live-stat-tile danger">
+                    <span class="live-stat-label">Detected Attacks</span>
+                    <span class="live-stat-value" id="live-attacks-detected">0</span>
+                </div>
+                <div class="live-stat-tile success">
+                    <span class="live-stat-label">Benign Flows</span>
+                    <span class="live-stat-value" id="live-benign-flows">0</span>
+                </div>
+                <div class="live-stat-tile">
+                    <span class="live-stat-label">Attack Rate</span>
+                    <span class="live-stat-value" id="live-attack-rate">0.0%</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Split Panels: Observed Flow Detection vs Prospective 1-Minute Forecasting -->
+        <div class="live-dual-grid">
+            <!-- Live Observed Detection Panel -->
+            <div class="card live-panel-card" id="live-detection-panel">
+                <div class="engine-card-header">
+                    <div class="engine-title-group">
+                        <span class="engine-icon">🛡️</span>
+                        <div>
+                            <div class="engine-name">Observed Flow Detection</div>
+                            <div class="engine-type">Retrospective 70-Feature Flow Classification</div>
+                        </div>
+                    </div>
+                    <span class="status-badge" id="live-det-status-badge">Standing By</span>
+                </div>
+
+                <div class="live-latest-box" id="live-det-latest-box">
+                    <div class="live-kv-row">
+                        <span class="stat-name">Latest Classification</span>
+                        <span class="stat-val" id="live-det-latest-label">No flows scored yet</span>
+                    </div>
+                    <div class="live-kv-row">
+                        <span class="stat-name">Confidence / Status</span>
+                        <span class="stat-val" id="live-det-latest-confidence">--</span>
+                    </div>
+                </div>
+
+                <div class="live-subblock">
+                    <div class="live-subblock-title">Class Distribution</div>
+                    <div class="live-chip-list" id="live-det-distribution">
+                        <span class="live-muted-note">No finalized flows evaluated yet.</span>
+                    </div>
+                </div>
+
+                <div class="live-subblock">
+                    <div class="live-subblock-title">Recent Flow Detections</div>
+                    <div class="live-recent-list" id="live-det-recent-list">
+                        <div class="live-muted-note">Start live monitoring to inspect finalized network flows.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live Prospective Forecasting Panel -->
+            <div class="card live-panel-card" id="live-forecasting-panel">
+                <div class="engine-card-header">
+                    <div class="engine-title-group">
+                        <span class="engine-icon">⏱️</span>
+                        <div>
+                            <div class="engine-name">1-Minute Lookahead Forecast</div>
+                            <div class="engine-type">Prospective Next-Window Risk (W<sub>t+1</sub>)</div>
+                        </div>
+                    </div>
+                    <span class="status-badge" id="live-fc-state-badge">WARMING_UP</span>
+                </div>
+
+                <!-- 3-Window Warm-Up Progress -->
+                <div class="live-warmup-box">
+                    <div class="live-warmup-header">
+                        <span class="stat-name">3-Window Continuity Progress</span>
+                        <span class="stat-val" id="live-fc-warmup-count">0 / 3 windows (60s each)</span>
+                    </div>
+                    <div class="live-warmup-track" aria-hidden="true">
+                        <div class="live-warmup-step" id="live-fc-step-1"></div>
+                        <div class="live-warmup-step" id="live-fc-step-2"></div>
+                        <div class="live-warmup-step" id="live-fc-step-3"></div>
+                    </div>
+                    <p class="live-fc-reason" id="live-fc-reason">Waiting to start live capture.</p>
+                </div>
+
+                <div class="live-latest-box">
+                    <div class="live-kv-row">
+                        <span class="stat-name">Predicted Next-Window Outlook</span>
+                        <span class="stat-val" id="live-fc-predicted-status">Awaiting 3 consecutive windows</span>
+                    </div>
+                    <div class="live-kv-row">
+                        <span class="stat-name">Forecast Risk Probability</span>
+                        <span class="stat-val" id="live-fc-risk-score">--</span>
+                    </div>
+                    <div class="live-kv-row">
+                        <span class="stat-name">Decision Threshold (&theta;)</span>
+                        <span class="stat-val" id="live-fc-threshold">&theta; = 0.12</span>
+                    </div>
+                    <div class="live-kv-row">
+                        <span class="stat-name">Target Window (W<sub>t+1</sub>)</span>
+                        <span class="stat-val" id="live-fc-target-window">--</span>
+                    </div>
+                    <p class="live-fc-note" id="live-fc-disclaimer">
+                        Model-generated risk prediction compared against &theta; = 0.12 for W<sub>t+1</sub> &mdash; separate from retrospective flow detection. An elevated forecast requires investigation and is not a confirmed attack.
+                    </p>
+                </div>
+
+                <div class="live-subblock">
+                    <div class="live-subblock-title">Recent System Alerts &amp; Warnings</div>
+                    <div class="live-alerts-feed" id="live-alerts-feed">
+                        <div class="live-muted-note">No active capture warnings or triggered alerts.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Engine Readiness Status Cards -->
+    <div class="section-title">Model Service Engines</div>
+    <div class="engine-grid">
+        <!-- Detection Engine Card -->
+        <div class="card engine-card" id="detection-engine-card">
+            <div class="engine-card-header">
+                <div class="engine-title-group">
+                    <span class="engine-icon">🛡️</span>
+                    <div>
+                        <div class="engine-name">Flow Detection Engine</div>
+                        <div class="engine-type">Random Forest (100 Trees)</div>
+                    </div>
+                </div>
+                <span class="status-badge" id="detection-status-badge">Checking...</span>
+            </div>
+            <div class="engine-card-body">
+                <div class="engine-stat">
+                    <span class="stat-name">Scope</span>
+                    <span class="stat-val" id="det-class-count">15 Flow Classes</span>
+                </div>
+                <div class="engine-stat">
+                    <span class="stat-name">Input Features</span>
+                    <span class="stat-val" id="det-feature-count">70 Features</span>
+                </div>
+                <div class="engine-stat">
+                    <span class="stat-name">Classification Mode</span>
+                    <span class="stat-val">Multi-Class Argmax</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Forecasting Engine Card -->
+        <div class="card engine-card" id="forecasting-engine-card">
+            <div class="engine-card-header">
+                <div class="engine-title-group">
+                    <span class="engine-icon">⏱️</span>
+                    <div>
+                        <div class="engine-name">Attack Forecasting Engine</div>
+                        <div class="engine-type">Balanced Random Forest</div>
+                    </div>
+                </div>
+                <span class="status-badge" id="forecasting-status-badge">Checking...</span>
+            </div>
+            <div class="engine-card-body">
+                <div class="engine-stat">
+                    <span class="stat-name">Forecast Horizon</span>
+                    <span class="stat-val">1-Minute Ahead ($W_{t+1}$)</span>
+                </div>
+                <div class="engine-stat">
+                    <span class="stat-name">Input Features</span>
+                    <span class="stat-val" id="fc-feature-count">29 Features (Base + Lags)</span>
+                </div>
+                <div class="engine-stat">
+                    <span class="stat-name">Decision Threshold</span>
+                    <span class="stat-val" id="fc-threshold">&theta; = 0.12</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Key Performance Indicators (KPIs) -->
+    <div class="section-title">Session Telemetry Summary</div>
+    <div class="kpi-grid">
+        <div class="card kpi-card">
+            <div class="kpi-label">Total Flows Analyzed</div>
+            <div class="kpi-val" id="kpi-total-flows">0</div>
+            <div class="kpi-hint">Retrospective flow triage count</div>
+        </div>
+        <div class="card kpi-card danger">
+            <div class="kpi-label">Attacks Detected</div>
+            <div class="kpi-val" id="kpi-attacks-detected">0</div>
+            <div class="kpi-hint">Non-BENIGN classified flows</div>
+        </div>
+        <div class="card kpi-card warning">
+            <div class="kpi-label">Forecasted Attack Windows</div>
+            <div class="kpi-val" id="kpi-forecasted-windows">0</div>
+            <div class="kpi-hint">Windows with $P(\text{attack}) \ge 0.12$</div>
+        </div>
+        <div class="card kpi-card success">
+            <div class="kpi-label">System Threat Level</div>
+            <div class="kpi-val nominal" id="kpi-risk-level">NOMINAL</div>
+            <div class="kpi-hint">Baseline security status</div>
+        </div>
+    </div>
+
+    <!-- Analytics Visualizations -->
+    <div class="charts-grid">
+        <!-- Attack Distribution Chart Card -->
+        <div class="card chart-card">
+            <div class="chart-header">
+                <h3>Detected Attack Distribution</h3>
+                <span class="chart-tag">15 Trained Categories</span>
+            </div>
+            <div class="chart-wrapper">
+                <canvas id="attackTypeChart"></canvas>
+                <div class="chart-empty-state" id="attack-chart-empty">
+                    <span class="empty-icon">📊</span>
+                    <p>No attack records in this session yet.</p>
+                    <span class="empty-subtext">Submit flows or upload CSV to populate distribution telemetry.</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Temporal Threat Trend Chart Card -->
+        <div class="card chart-card">
+            <div class="chart-header">
+                <h3>Temporal Window Threat Probability Trend</h3>
+                <span class="chart-tag">Decision Horizon $W_{t+1}$ (&theta; = 0.12)</span>
+            </div>
+            <div class="chart-wrapper">
+                <canvas id="trafficTrendChart"></canvas>
+                <div class="chart-empty-state" id="trend-chart-empty">
+                    <span class="empty-icon">📈</span>
+                    <p>No temporal traffic windows logged yet.</p>
+                    <span class="empty-subtext">Continuous 60-second window forecasts will appear here.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Latest Security Activity Feed -->
+    <div class="section-title">Latest Security Activity</div>
+    <div class="card activity-card">
+        <div class="card-header-flex">
+            <h3>Recent Inspection Events</h3>
+            <span class="badge badge-secondary" id="activity-count-badge">0 Events Logged</span>
+        </div>
+        <div class="activity-content" id="activity-container">
+            <!-- Honest Empty State -->
+            <div class="empty-activity-box">
+                <div class="empty-icon">🛡️</div>
+                <h4>No Network Activity Logged Yet</h4>
+                <p>The system is initialized and standing by. Ingest network flow data using the detection engine or upload a continuous 60-second flow CSV to observe live telemetry.</p>
+                <div class="action-buttons-group">
+                    <a href="{{ url_for('main.detection_view') }}" class="btn secondary-btn">Inspect Traffic Flow</a>
+                    <a href="{{ url_for('main.predict_view') }}" class="btn primary-btn">Forecast Attack Potential</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

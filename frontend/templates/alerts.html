@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+
+{% block title %}System Alerts & Notifications | AI Network Attack Forecasting{% endblock %}
+
+{% block content %}
+<div class="page-container alerts-container">
+    <!-- Page Header -->
+    <div class="page-header">
+        <div>
+            <h2>System Alerts &amp; Security Notifications</h2>
+            <p class="subtitle">Multi-subsystem security alerts generated from discrete flow detection and temporal lookahead forecasting assessments (&theta; = 0.12). Model decision scores reflect uncalibrated Random Forest tree votes.</p>
+        </div>
+        <div class="header-actions">
+            <button class="secondary-btn" id="btn-mark-all-read" aria-label="Mark all alerts as read">
+                <span class="btn-icon">✓</span> Mark All Read
+            </button>
+            <button class="refresh-btn" id="btn-refresh-alerts" aria-label="Refresh alerts list">
+                <span class="refresh-icon">↻</span> Refresh
+            </button>
+        </div>
+    </div>
+
+    <!-- Alerts Summary KPIs -->
+    <div class="alerts-summary-grid">
+        <div class="card kpi-card">
+            <div class="kpi-icon-box">🔔</div>
+            <div class="kpi-data">
+                <span class="kpi-label">Total Alerts</span>
+                <span class="kpi-value text-cyber" id="summary-total-alerts">--</span>
+                <span class="kpi-subtext">Lifetime recorded events</span>
+            </div>
+        </div>
+        <div class="card kpi-card">
+            <div class="kpi-icon-box">📬</div>
+            <div class="kpi-data">
+                <span class="kpi-label">Unread Alerts</span>
+                <span class="kpi-value text-warning" id="summary-unread-alerts">--</span>
+                <span class="kpi-subtext">Awaiting analyst review</span>
+            </div>
+        </div>
+        <div class="card kpi-card">
+            <div class="kpi-icon-box">🚨</div>
+            <div class="kpi-data">
+                <span class="kpi-label">Critical Threats</span>
+                <span class="kpi-value text-danger" id="summary-critical-alerts">--</span>
+                <span class="kpi-subtext">DDoS / Infiltration / High severity</span>
+            </div>
+        </div>
+        <div class="card kpi-card">
+            <div class="kpi-icon-box">⚠️</div>
+            <div class="kpi-data">
+                <span class="kpi-label">Warnings</span>
+                <span class="kpi-value text-warning" id="summary-warning-alerts">--</span>
+                <span class="kpi-subtext">Lookaheads (&ge; 0.12) &amp; secondary</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Alerts Controls Bar -->
+    <div class="alerts-controls-row">
+        <div class="alerts-filters-group">
+            <input type="text" id="alerts-search-input" class="search-input" placeholder="Search title, description, attack type..." aria-label="Search alerts">
+            
+            <select id="filter-status" class="filter-select" aria-label="Filter by read status">
+                <option value="ALL">All Statuses</option>
+                <option value="UNREAD_ONLY">Unread Only</option>
+                <option value="READ_ONLY">Read Only</option>
+                <option value="UNRESOLVED_ONLY">Unresolved Only</option>
+            </select>
+
+            <select id="filter-severity" class="filter-select" aria-label="Filter by severity">
+                <option value="ALL">All Severities</option>
+                <option value="CRITICAL">Critical Only</option>
+                <option value="WARNING">Warning Only</option>
+                <option value="INFO">Info Only</option>
+            </select>
+
+            <select id="filter-subsystem" class="filter-select" aria-label="Filter by subsystem">
+                <option value="ALL">All Subsystems</option>
+                <option value="DETECTION">Attack Detection</option>
+                <option value="FORECASTING">Attack Forecasting</option>
+                <option value="SYSTEM">System Diagnostics</option>
+            </select>
+        </div>
+
+        <div class="alerts-actions-group">
+            <label for="select-limit" style="font-size: 0.8rem; color: var(--text-muted); margin-right: 0.25rem;">Page Size:</label>
+            <select id="select-limit" class="filter-select" aria-label="Items per page">
+                <option value="10">10 / page</option>
+                <option value="20" selected>20 / page</option>
+                <option value="50">50 / page</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Error Banner -->
+    <div id="alerts-error-banner" class="chunk-error-banner" style="display: none;" role="alert">
+        <div class="error-banner-content">
+            <span class="error-icon">⚠️</span>
+            <span id="alerts-error-message">Failed to load alerts from backend API.</span>
+        </div>
+        <div class="error-banner-actions">
+            <button class="secondary-btn-sm" id="btn-alerts-retry">Retry Connection</button>
+        </div>
+    </div>
+
+    <!-- Loading State -->
+    <div id="alerts-loading-box" class="loading-state card p-4 text-center" style="display: none;">
+        <div class="spinner"></div>
+        <p class="loading-text" style="margin-top: 1rem; color: var(--text-secondary); font-size: 0.9rem;">
+            Querying SQLite alerts registry...
+        </p>
+    </div>
+
+    <!-- Empty State -->
+    <div id="alerts-empty-box" class="card empty-state text-center p-4" style="display: none;">
+        <div class="empty-icon" style="font-size: 2.5rem; margin-bottom: 0.5rem;">🛡️</div>
+        <h3 style="font-size: 1.1rem; color: var(--text-primary); margin-bottom: 0.25rem;">No Alerts Match Criteria</h3>
+        <p style="color: var(--text-muted); font-size: 0.85rem; max-width: 500px; margin: 0 auto;">
+            No alert records matched the current filter combination. Perform a detection or forecasting analysis to generate new security alerts.
+        </p>
+    </div>
+
+    <!-- Alerts List Container -->
+    <div id="alerts-list-container" class="alerts-list">
+        <!-- Rendered dynamically by alerts.js -->
+    </div>
+
+    <!-- Table Pagination Footer -->
+    <div class="table-pagination-footer" id="alerts-pagination-bar" style="display: none;">
+        <span class="table-pagination-info" id="alerts-pagination-info">Showing 0-0 of 0 alerts</span>
+        <span class="pagination-page-indicator" id="alerts-page-indicator">Page 1 of 1</span>
+        <div class="pagination-controls" style="display: flex; gap: 0.5rem;">
+            <button class="secondary-btn-sm" id="btn-alerts-prev" disabled>&larr; Previous</button>
+            <button class="secondary-btn-sm" id="btn-alerts-next" disabled>Next &rarr;</button>
+        </div>
+    </div>
+</div>
+
+<!-- =========================================================================
+     MODAL 1: ALERT DETAIL INSPECTION MODAL
+     ========================================================================= -->
+<div class="modal-backdrop" id="alert-detail-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
+    <div class="modal-card modal-card-lg modal-lg">
+        <div class="modal-header modal-header-flex">
+            <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; flex: 1; min-width: 0;">
+                <h3 id="detail-modal-title" style="margin: 0; font-size: 1.1rem;">Alert Inspection</h3>
+                <span id="detail-modal-severity-badge"></span>
+                <span id="detail-modal-subsystem-badge"></span>
+            </div>
+            <button class="modal-close-btn modal-close-x" id="btn-modal-close-x" aria-label="Close modal" title="Close modal">&times;</button>
+        </div>
+
+        <div class="modal-body" style="padding: 1.25rem;">
+            <!-- Alert Title & Description -->
+            <div style="margin-bottom: 1.25rem;">
+                <h4 id="detail-modal-alert-title" style="color: var(--text-primary); margin: 0 0 0.5rem 0; font-size: 1.05rem;">--</h4>
+                <p id="detail-modal-description" style="color: var(--text-secondary); line-height: 1.5; font-size: 0.9rem; margin: 0;">--</p>
+            </div>
+
+            <!-- Detail Grid -->
+            <div class="alert-detail-grid">
+                <div class="alert-detail-item">
+                    <span class="alert-detail-label">Alert ID</span>
+                    <span class="alert-detail-val" id="detail-modal-id">--</span>
+                </div>
+                <div class="alert-detail-item">
+                    <span class="alert-detail-label">Timestamp</span>
+                    <span class="alert-detail-val" id="detail-modal-timestamp">--</span>
+                </div>
+                <div class="alert-detail-item">
+                    <span class="alert-detail-label">Source Subsystem</span>
+                    <span class="alert-detail-val" id="detail-modal-subsystem">--</span>
+                </div>
+                <div class="alert-detail-item">
+                    <span class="alert-detail-label">Attack Type / Category</span>
+                    <span class="alert-detail-val" id="detail-modal-attack-type">--</span>
+                </div>
+                <div class="alert-detail-item">
+                    <span class="alert-detail-label">Origin Session ID</span>
+                    <span class="alert-detail-val" id="detail-modal-session-id">--</span>
+                </div>
+                <div class="alert-detail-item">
+                    <span class="alert-detail-label">Rule / Code</span>
+                    <span class="alert-detail-val" id="detail-modal-rule-code">--</span>
+                </div>
+                <div class="alert-detail-item">
+                    <span class="alert-detail-label">Model Decision Score (Tree Votes)</span>
+                    <span class="alert-detail-val" id="detail-modal-score">--</span>
+                </div>
+                <div class="alert-detail-item">
+                    <span class="alert-detail-label">Operating Decision Threshold</span>
+                    <span class="alert-detail-val" id="detail-modal-threshold">--</span>
+                </div>
+                <div class="alert-detail-item">
+                    <span class="alert-detail-label">Review Status</span>
+                    <span class="alert-detail-val" id="detail-modal-read-status">--</span>
+                </div>
+                <div class="alert-detail-item">
+                    <span class="alert-detail-label">Resolution Status</span>
+                    <span class="alert-detail-val" id="detail-modal-resolved-status">--</span>
+                </div>
+            </div>
+
+            <!-- Optional Extra Metadata / JSON -->
+            <div id="detail-modal-metadata-section" style="display: none; margin-top: 1rem;">
+                <h5 style="font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.5rem; letter-spacing: 0.5px;">Forensic Context &amp; Payload</h5>
+                <pre id="detail-modal-metadata-pre" class="code-block" style="max-height: 180px; overflow-y: auto; font-size: 0.8rem; background: var(--bg-body); padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color);"></pre>
+            </div>
+        </div>
+
+        <div class="modal-actions" style="padding: 1rem 1.25rem; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+            <div id="detail-modal-left-actions">
+                <button class="secondary-btn-sm" id="btn-modal-mark-read">Mark as Read</button>
+            </div>
+            <div style="display: flex; gap: 0.5rem;">
+                <button class="secondary-btn" id="btn-modal-close">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- =========================================================================
+     MODAL 2: DELETE CONFIRMATION MODAL
+     ========================================================================= -->
+<div class="modal-backdrop" id="alert-delete-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="delete-alert-modal-title">
+    <div class="modal-card">
+        <div class="modal-header modal-header-flex">
+            <h3 id="delete-alert-modal-title" style="margin: 0;">⚠️ Confirm Alert Removal</h3>
+            <button class="modal-close-btn modal-close-x" id="btn-close-delete-modal-x" aria-label="Close dialog" title="Close dialog">&times;</button>
+        </div>
+        <p class="validation-body" id="delete-alert-message">
+            Are you sure you want to permanently delete this alert record?
+        </p>
+        <div class="disclosure-banner" style="margin-bottom: 1rem;">
+            <span class="disclosure-icon">🗑️</span>
+            <div>
+                <strong>Permanent Deletion:</strong> This alert event will be purged from the SQLite audit database. This action cannot be reversed.
+            </div>
+        </div>
+        <div class="modal-actions">
+            <button class="secondary-btn" id="btn-cancel-delete-alert">Cancel</button>
+            <button class="danger-btn-sm" id="btn-confirm-delete-alert" style="padding: 0.6rem 1.25rem;">Delete Alert</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/alerts.js') }}"></script>
+{% endblock %}

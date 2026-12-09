@@ -1,0 +1,451 @@
+{% extends "base.html" %}
+
+{% block title %}Attack Forecasting | AI Network Attack Forecasting{% endblock %}
+
+{% block content %}
+<div class="page-container forecasting-container">
+    <!-- Page Header -->
+    <div class="page-header">
+        <div>
+            <h2>Network Traffic Flow Threat Forecasting</h2>
+            <p class="subtitle">1-minute lookahead temporal forecasting of network threats using 60-second window lag aggregations and frozen Random Forest classifier.</p>
+        </div>
+        <div class="status-indicator-badge">
+            <span class="pulse-dot"></span>
+            <span id="fc-page-status">Checking Engine...</span>
+        </div>
+    </div>
+
+    <!-- Engine Specifications -->
+    <div class="spec-grid">
+        <div class="card spec-card">
+            <div class="spec-label">Forecasting Model</div>
+            <div class="spec-value">Random Forest Balanced (100 Trees)</div>
+            <div class="spec-desc">Temporal lookahead trained on 60-second aggregated windows</div>
+        </div>
+        <div class="card spec-card">
+            <div class="spec-label">Input Representation</div>
+            <div class="spec-value">29 Temporal Features</div>
+            <div class="spec-desc">14 Base Metrics + 8 Lag-1 + 4 Lag-2 + 3 Delta-1</div>
+        </div>
+        <div class="card spec-card">
+            <div class="spec-label">Forecast Horizon</div>
+            <div class="spec-value">Next Window (W<sub>t+1</sub>)</div>
+            <div class="spec-desc">Forecasts presence of attack in upcoming 60-second window</div>
+        </div>
+        <div class="card spec-card">
+            <div class="spec-label">Operating Decision Threshold</div>
+            <div class="spec-value">&theta; = 0.12 (Fixed)</div>
+            <div class="spec-desc">Score &ge; 0.12 &rarr; ATTACK FORECAST | Score &lt; 0.12 &rarr; NORMAL</div>
+        </div>
+    </div>
+
+    <!-- Mode Selector Navigation -->
+    <div class="mode-tabs">
+        <button class="mode-tab active" id="tab-fc-batch-mode" data-target="fc-batch-section">
+            <span class="tab-icon">📁</span> Batch CSV Traffic Forecasting
+        </button>
+        <button class="mode-tab" id="tab-fc-single-mode" data-target="fc-single-section">
+            <span class="tab-icon">⚡</span> Single Window Vector Testbed
+        </button>
+    </div>
+
+    <!-- =========================================================================
+         MODE 1: BATCH CSV TRAFFIC FORECASTING (Primary Production Workflow)
+         ========================================================================= -->
+    <div class="forecasting-mode-panel active" id="fc-batch-section">
+        <!-- CSV Dropzone & Upload Area -->
+        <div class="card upload-card mb-4">
+            <div class="card-header-flex">
+                <div>
+                    <h3>Upload Network Flow CSV for Temporal Forecasting</h3>
+                    <p class="section-desc">Upload netflow captures containing timestamps and packet metrics. The system floors traffic into 60-second chronological windows, builds 29 lag features, and forecasts attack probability for each subsequent window (W<sub>t+1</sub>).</p>
+                </div>
+                <div class="upload-limits-badge">
+                    <span>Limit: <strong>128 MiB</strong></span>
+                    <span class="bullet-separator">&bull;</span>
+                    <span>Required: <strong>&ge; 3 Contiguous 60s Windows</strong></span>
+                </div>
+            </div>
+
+            <!-- Drag and Drop Zone -->
+            <div class="csv-dropzone" id="forecast-dropzone">
+                <input type="file" id="forecast-file-input" accept=".csv" class="file-input-hidden">
+                <div class="dropzone-content">
+                    <span class="dropzone-icon">📥</span>
+                    <div class="dropzone-title">Drag & Drop Network Traffic CSV Here</div>
+                    <div class="dropzone-subtitle">Supports CICIDS2017 flow captures with timestamps (.csv format up to 128 MiB)</div>
+                    <button type="button" class="btn secondary-btn mt-3" id="forecast-browse-btn">Browse Files</button>
+                </div>
+            </div>
+
+            <!-- Error Banner (Directly under dropzone for immediate visibility) -->
+            <div class="error-banner card mt-3 mb-2 hidden" id="forecast-error-banner">
+                <div class="error-banner-content">
+                    <span class="error-icon">❌</span>
+                    <div>
+                        <h4 id="forecast-error-title">Forecasting Ingestion Failed</h4>
+                        <p id="forecast-error-message">An error occurred while processing the netflow CSV file.</p>
+                    </div>
+                </div>
+                <button type="button" class="btn secondary-btn btn-sm" id="forecast-error-dismiss-btn">Dismiss</button>
+            </div>
+
+            <!-- Mandatory Columns Checklist -->
+            <div class="mandatory-columns-box mt-3">
+                <div class="mandatory-title">Required Source Columns (13 Canonical Metrics):</div>
+                <div class="columns-tags-grid">
+                    <span class="col-pill">Timestamp</span>
+                    <span class="col-pill">Flow Duration</span>
+                    <span class="col-pill">Total Fwd Packets</span>
+                    <span class="col-pill">Total Backward Packets</span>
+                    <span class="col-pill">Total Length of Fwd Packets</span>
+                    <span class="col-pill">Total Length of Bwd Packets</span>
+                    <span class="col-pill">Flow Packets/s</span>
+                    <span class="col-pill">SYN Flag Count</span>
+                    <span class="col-pill">RST Flag Count</span>
+                    <span class="col-pill">PSH Flag Count</span>
+                    <span class="col-pill">Destination Port</span>
+                    <span class="col-pill">Source IP</span>
+                    <span class="col-pill">Destination IP</span>
+                </div>
+            </div>
+
+            <!-- Selected File Information Bar -->
+            <div class="file-info-bar hidden" id="forecast-file-info-bar">
+                <div class="file-info-left">
+                    <span class="file-icon">📄</span>
+                    <div>
+                        <div class="file-name" id="forecast-file-name">filename.csv</div>
+                        <div class="file-size" id="forecast-file-size">0.0 KB</div>
+                    </div>
+                </div>
+                <div class="file-actions">
+                    <button type="button" class="btn primary-btn" id="forecast-start-upload-btn">Start Temporal Forecasting</button>
+                    <button type="button" class="btn text-btn" id="forecast-clear-file-btn">Remove</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Upload & Processing Progress Section -->
+        <div class="card mb-4 hidden" id="forecast-processing-section">
+            <div class="processing-header">
+                <div class="processing-title">
+                    <span class="spinner-icon">⏳</span>
+                    <span id="forecast-progress-status">Uploading netflow CSV to forecasting aggregation pipeline...</span>
+                </div>
+                <span class="progress-pct" id="forecast-progress-percentage">0%</span>
+            </div>
+            <div class="progress-track mt-2">
+                <div class="progress-fill" id="forecast-progress-fill" style="width: 0%;"></div>
+            </div>
+            <p class="processing-subtext mt-2">Flooring timestamps into 60-second windows &bull; Calculating 14 Base Metrics &bull; Constructing Lag-1, Lag-2, and Delta Features &bull; Evaluating Random Forest Model (&theta; = 0.12)</p>
+        </div>
+
+
+
+        <!-- Results Section -->
+        <div class="results-section hidden" id="forecast-results-section">
+            <!-- Forecast Summary KPIs -->
+            <div class="kpi-grid mb-4">
+                <div class="card kpi-card">
+                    <div class="kpi-label">Total Flows Ingested</div>
+                    <div class="kpi-val" id="kpi-fc-flows">0</div>
+                    <div class="kpi-sub">Raw flow records</div>
+                </div>
+                <div class="card kpi-card">
+                    <div class="kpi-label">60s Windows Aggregated</div>
+                    <div class="kpi-val text-cyber" id="kpi-fc-windows">0</div>
+                    <div class="kpi-sub">1-minute chronological windows</div>
+                </div>
+                <div class="card kpi-card">
+                    <div class="kpi-label">Valid Forecast Samples</div>
+                    <div class="kpi-val text-success" id="kpi-fc-samples">0</div>
+                    <div class="kpi-sub">Windows with &ge; 2 prior lags</div>
+                </div>
+                <div class="card kpi-card">
+                    <div class="kpi-label">Attack Windows Forecasted</div>
+                    <div class="kpi-val text-danger" id="kpi-fc-attacks">0</div>
+                    <div class="kpi-sub" id="kpi-fc-attacks-pct">Score &ge; 0.12</div>
+                </div>
+                <div class="card kpi-card">
+                    <div class="kpi-label">Peak Decision Score</div>
+                    <div class="kpi-val text-warning" id="kpi-fc-maxscore">0.00%</div>
+                    <div class="kpi-sub">Max tree-vote fraction</div>
+                </div>
+                <div class="card kpi-card">
+                    <div class="kpi-label">Operating Threshold</div>
+                    <div class="kpi-val" id="kpi-fc-threshold">&theta; = 0.12</div>
+                    <div class="kpi-sub">Binary decision boundary</div>
+                </div>
+            </div>
+
+            <!-- Latest Window Forecast Highlight Card -->
+            <div class="card latest-forecast-card mb-4" id="latest-forecast-card">
+                <div class="card-header-flex">
+                    <div>
+                        <h3>Latest Chronological Lookahead Assessment</h3>
+                        <p class="section-desc">Forecast for the immediate upcoming 60-second window based on the most recent contiguous traffic block.</p>
+                    </div>
+                    <span class="status-badge" id="latest-status-badge">Calculating...</span>
+                </div>
+
+                <div class="latest-forecast-grid mt-3">
+                    <div class="latest-metric-box">
+                        <div class="metric-title">Input Window (W<sub>t</sub>)</div>
+                        <div class="metric-value font-mono" id="latest-input-window">--:--:--</div>
+                        <div class="metric-hint">Observed flow history</div>
+                    </div>
+                    <div class="latest-metric-box highlight-box">
+                        <div class="metric-title">Forecast Target Window (W<sub>t+1</sub>)</div>
+                        <div class="metric-value font-mono text-cyber" id="latest-target-window">--:--:--</div>
+                        <div class="metric-hint">Upcoming lookahead horizon (+60s)</div>
+                    </div>
+                    <div class="latest-metric-box">
+                        <div class="metric-title">Model Decision Score (Tree Votes)</div>
+                        <div class="metric-value" id="latest-score-display">0.00%</div>
+                        <div class="metric-hint">Decision threshold: &theta; = 0.12 (12.00%)</div>
+                    </div>
+                    <div class="latest-metric-box">
+                        <div class="metric-title">Threat Assessment</div>
+                        <div class="metric-value" id="latest-assessment-display">NORMAL TRAFFIC</div>
+                        <div class="metric-hint" id="latest-assessment-sub">Score is below 0.12 threshold</div>
+                    </div>
+                </div>
+
+                <!-- Score Meter Bar -->
+                <div class="score-meter-container mt-3">
+                    <div class="score-meter-labels">
+                        <span>0.00%</span>
+                        <span class="threshold-marker-label">&theta; = 12.00% (Threshold)</span>
+                        <span>100.00%</span>
+                    </div>
+                    <div class="score-meter-track">
+                        <div class="score-meter-fill" id="latest-meter-fill" style="width: 0%;"></div>
+                        <div class="score-meter-threshold-line" style="left: 12%;"></div>
+                    </div>
+                </div>
+
+                <div class="disclaimer-note mt-3">
+                    <span class="note-icon">ℹ️</span>
+                    <span><strong>Interpretation Notice:</strong> The forecast indicates whether malicious attack traffic is predicted during the next discrete 60-second window (W<sub>t+1</sub>). The score represents the empirical Random Forest tree-vote fraction and is not a calibrated Bayesian probability. It does not predict an exact packet arrival time or sub-second start time.</span>
+                </div>
+            </div>
+
+            <!-- Chronological Forecast Timeline Chart -->
+            <div class="card timeline-card mb-4">
+                <div class="card-header-flex">
+                    <div>
+                        <h3>Chronological Threat Forecast Timeline</h3>
+                        <p class="section-desc">Sequential 60-second window forecasts. The red dashed line denotes the fixed 0.12 decision threshold.</p>
+                    </div>
+                </div>
+                <div class="timeline-chart-wrapper">
+                    <canvas id="forecastTimelineChart"></canvas>
+                    <div class="chart-empty-state hidden" id="forecast-chart-empty">
+                        <span class="empty-icon">📈</span>
+                        <div class="empty-text">No temporal forecast windows available</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Temporal Windows Results Table -->
+            <div class="card table-card mb-4">
+                <div class="card-header-flex">
+                    <div>
+                        <h3>Temporal Window Forecast Records</h3>
+                        <p class="section-desc">Granular record of all evaluated 60-second windows and corresponding lookahead attack predictions.</p>
+                    </div>
+                    <div class="table-actions-group">
+                        <input type="text" id="forecast-table-search" placeholder="Search by timestamp or window..." class="search-input">
+                        <select id="forecast-table-status-filter" class="filter-select">
+                            <option value="ALL">All Windows</option>
+                            <option value="ATTACK">Attack Forecasts Only (&ge; 0.12)</option>
+                            <option value="NORMAL">Normal Traffic Only (&lt; 0.12)</option>
+                        </select>
+                        <button type="button" class="btn primary-btn btn-sm" id="export-forecast-csv-btn">
+                            <span>📥</span> Export Forecast CSV
+                        </button>
+                    </div>
+                </div>
+
+                <div class="table-responsive mt-3">
+                    <table class="data-table" id="forecast-results-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Input Window (W<sub>t</sub>)</th>
+                                <th>Forecast Target (W<sub>t+1</sub>)</th>
+                                <th>Model Decision Score (Tree Votes)</th>
+                                <th>Operating Threshold</th>
+                                <th>Forecast Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="forecast-table-body">
+                            <!-- Populated dynamically via forecasting.js -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Table Pagination Controls -->
+                <div class="table-pagination-flex mt-3">
+                    <div class="page-size-selector">
+                        <span>Show</span>
+                        <select id="forecast-page-size">
+                            <option value="25" selected>25</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+                        <span>windows per page</span>
+                    </div>
+                    <div class="pagination-info" id="forecast-page-info">Showing 0-0 of 0 windows</div>
+                    <div class="pagination-buttons">
+                        <button type="button" class="btn secondary-btn btn-sm" id="forecast-prev-btn" disabled>&larr; Prev</button>
+                        <button type="button" class="btn secondary-btn btn-sm" id="forecast-next-btn" disabled>Next &rarr;</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         MODE 2: SINGLE WINDOW VECTOR TESTBED (Interactive Demonstration Mode)
+         ========================================================================= -->
+    <div class="forecasting-mode-panel hidden" id="fc-single-section">
+        <div class="card demo-card mb-4">
+            <div class="card-header-flex">
+                <div>
+                    <h3>Single-Window 29-Feature Vector Testbed</h3>
+                    <p class="section-desc">Interactive demonstration allowing security analysts to test temporal feature combinations directly against <code>POST /api/forecast</code>.</p>
+                </div>
+            </div>
+
+            <!-- Presets Bar -->
+            <div class="presets-bar mt-3">
+                <span class="presets-label">Demonstration Presets:</span>
+                <div class="preset-buttons">
+                    <button type="button" class="preset-btn active" data-preset="nominal_baseline">Nominal Baseline Traffic</button>
+                    <button type="button" class="preset-btn" data-preset="pre_ddos_surge">Pre-DDoS Volumetric Surge</button>
+                    <button type="button" class="preset-btn" data-preset="portscan_reconnaissance">Portscan Reconnaissance Burst</button>
+                    <button type="button" class="preset-btn" data-preset="syn_flood_buildup">SYN Flood Buildup</button>
+                </div>
+            </div>
+
+            <div class="disclaimer-note mt-3">
+                <span class="note-icon">⚠️</span>
+                <span><strong>Demonstration Disclaimer:</strong> Presets represent illustrative synthetic demonstration vectors for inspecting model sensitivity. They are not real network packet captures and do not represent verified production attack incidents.</span>
+            </div>
+
+            <!-- Input Form -->
+            <form id="single-forecast-form" class="forecast-form mt-4">
+                <div class="form-section-title">Current Window Metrics (W<sub>t</sub>)</div>
+                <div class="form-grid-4">
+                    <div class="form-group">
+                        <label for="feat-flow_count">Flow Count (flows):</label>
+                        <input type="number" id="feat-flow_count" step="any" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="feat-total_fwd_bytes">Total Fwd Bytes (bytes):</label>
+                        <input type="number" id="feat-total_fwd_bytes" step="any" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="feat-total_bwd_bytes">Total Bwd Bytes (bytes):</label>
+                        <input type="number" id="feat-total_bwd_bytes" step="any" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="feat-mean_packet_rate">Mean Packet Rate (pkts/s):</label>
+                        <input type="number" id="feat-mean_packet_rate" step="any" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="feat-syn_flag_count">SYN Flag Count:</label>
+                        <input type="number" id="feat-syn_flag_count" step="any" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="feat-rst_flag_count">RST Flag Count:</label>
+                        <input type="number" id="feat-rst_flag_count" step="any" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="feat-psh_flag_count">PSH Flag Count:</label>
+                        <input type="number" id="feat-psh_flag_count" step="any" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="feat-unique_dest_ports">Unique Dest Ports:</label>
+                        <input type="number" id="feat-unique_dest_ports" step="any" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="feat-unique_src_ips">Unique Source IPs:</label>
+                        <input type="number" id="feat-unique_src_ips" step="any" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="feat-unique_dest_ips">Unique Dest IPs:</label>
+                        <input type="number" id="feat-unique_dest_ips" step="any" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="feat-mean_flow_duration">Mean Duration (&mu;s):</label>
+                        <input type="number" id="feat-mean_flow_duration" step="any" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="feat-max_flow_duration">Max Duration (&mu;s):</label>
+                        <input type="number" id="feat-max_flow_duration" step="any" required>
+                    </div>
+                </div>
+
+                <div class="form-section-title mt-4">Lag-1 Window Metrics (W<sub>t-1</sub>, 60s Prior)</div>
+                <div class="form-grid-4">
+                    <div class="form-group">
+                        <label for="feat-flow_count_lag1">Flow Count Lag-1:</label>
+                        <input type="number" id="feat-flow_count_lag1" step="any" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="feat-mean_packet_rate_lag1">Mean Packet Rate Lag-1:</label>
+                        <input type="number" id="feat-mean_packet_rate_lag1" step="any" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="feat-syn_flag_count_lag1">SYN Flag Count Lag-1:</label>
+                        <input type="number" id="feat-syn_flag_count_lag1" step="any" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="feat-unique_dest_ports_lag1">Unique Dest Ports Lag-1:</label>
+                        <input type="number" id="feat-unique_dest_ports_lag1" step="any" required>
+                    </div>
+                </div>
+
+                <div class="form-actions mt-4">
+                    <button type="submit" class="btn primary-btn" id="single-fc-submit-btn">Forecast Attack Potential</button>
+                    <button type="button" class="btn secondary-btn" id="single-fc-reset-btn">Reset Form</button>
+                </div>
+            </form>
+
+            <!-- Single Forecast Result Card -->
+            <div class="single-result-card card mt-4 hidden" id="single-forecast-result">
+                <div class="result-header">
+                    <h4>Single-Window Forecast Result</h4>
+                    <span class="status-badge" id="single-status-badge">NORMAL</span>
+                </div>
+                <div class="single-result-grid mt-3">
+                    <div class="single-metric">
+                        <div class="metric-label">Forecast Horizon</div>
+                        <div class="metric-value font-mono">Next 60s Window (W<sub>t+1</sub>)</div>
+                    </div>
+                    <div class="single-metric">
+                        <div class="metric-label">Model Decision Score (Tree Votes)</div>
+                        <div class="metric-value text-cyber" id="single-score-val">0.00%</div>
+                    </div>
+                    <div class="single-metric">
+                        <div class="metric-label">Operating Decision Threshold</div>
+                        <div class="metric-value">&theta; = 0.12 (12.00%)</div>
+                    </div>
+                    <div class="single-metric">
+                        <div class="metric-label">Threat Classification</div>
+                        <div class="metric-value" id="single-classification-val">NORMAL TRAFFIC</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/forecasting.js') }}"></script>
+{% endblock %}
